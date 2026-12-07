@@ -53,15 +53,25 @@ Run `cargo run --release --example tinker`. To expose the same command as `cargo
 tinker = "run --release --example tinker --"
 ```
 
-### Install the coding-agent skill
+### Coding-agent skill
 
-Run this in your application to install Tinker's command reference and PHP-to-Rust recipes for coding agents.
+The first interactive `cargo tinker` session installs Tinker's command reference and PHP-to-Rust recipes at `.agents/skills/laravel-tinker/SKILL.md` in your application. Tinker keeps any existing copy. Pass `--no-install-skill` to skip this step. Scripted evaluations skip automatic installation.
+
+To install the skill without booting the application, run:
 
 ```sh
 cargo tinker --install-skill
 ```
 
-Tinker writes `.agents/skills/laravel-tinker/SKILL.md` before starting the evaluator. If there is a different copy at that path, review or move it before running the installer again. Applications that already use `mcp-for-laravel-rust` and include Tinker can also register the bundled text with `mcp::skill("laravel-tinker", laravel_tinker::AGENT_SKILL)` for `laravel mcp:install`. [Laravel Rust MCP skill publishing](https://docs.rs/crate/mcp-for-laravel-rust/latest#skills-for-packages)
+If there is a different copy at that path, review or move it before running the installer again. Applications that already use `mcp-for-laravel-rust` and include Tinker can also register the bundled text with `mcp::skill("laravel-tinker", laravel_tinker::AGENT_SKILL)` for `laravel mcp:install`. [Laravel Rust MCP skill publishing](https://docs.rs/crate/mcp-for-laravel-rust/latest#skills-for-packages)
+
+Before handing Tinker to a coding agent, warm the build cache once from your application using its local development configuration:
+
+```sh
+cargo tinker -e '1 + 1'
+```
+
+The first run compiles the application and its dependencies. Later sessions reuse those artifacts and still need to boot the app. An interactive session also warms the cache once it reaches the prompt. After setup, ask your agent to use the `laravel-tinker` skill. `cargo tinker --help` shows both setup commands.
 
 ## Use
 

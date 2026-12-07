@@ -70,6 +70,7 @@ fn discovers_the_app_and_evaluates_rust_against_its_models_and_services() {
     );
     assert!(!app.join("Cargo.lock").exists());
     assert!(!app.join("target").exists());
+    assert!(!app.join(".agents").exists());
 
     let warm = Command::new(BIN)
         .current_dir(&nested)
@@ -128,7 +129,9 @@ fn installs_the_bundled_agent_skill_without_booting_the_app() {
             .unwrap()
     };
 
-    assert_success(&install());
+    let first_install = install();
+    assert_success(&first_install);
+    assert!(String::from_utf8_lossy(&first_install.stdout).contains("cargo tinker -e '1 + 1'"));
     let skill = dir.path().join(".agents/skills/laravel-tinker/SKILL.md");
     assert_eq!(
         fs::read_to_string(&skill).unwrap(),
@@ -142,6 +145,20 @@ fn installs_the_bundled_agent_skill_without_booting_the_app() {
     assert_eq!(fs::read_to_string(&skill).unwrap(), "Local instructions");
     assert!(!dir.path().join("Cargo.lock").exists());
     assert!(!dir.path().join("target").exists());
+}
+
+#[test]
+fn help_explains_agent_setup_before_discovering_an_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(BIN)
+        .current_dir(dir.path())
+        .args(["tinker", "--help"])
+        .output()
+        .unwrap();
+    assert_success(&output);
+    let help = String::from_utf8_lossy(&output.stdout);
+    assert!(help.contains("cargo tinker --install-skill"));
+    assert!(help.contains("cargo tinker -e '1 + 1'"));
 }
 
 #[test]
