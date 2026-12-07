@@ -146,7 +146,7 @@ fn run_session(options: Options) -> Result<()> {
             eprintln!("Ready in {:.2}s", start.elapsed().as_secs_f64());
         }
         println!(
-            "Laravel Tinker for {}. Type :help for commands.",
+            "Laravel Tinker for {}. Type :help for commands or :php for PHP-to-Rust examples.",
             project.name()
         );
         interactive(&mut repl, &mut editor)

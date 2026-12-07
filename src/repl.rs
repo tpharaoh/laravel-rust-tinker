@@ -31,7 +31,7 @@ use models::*;
 "#;
 
 const HELP: &str = r#":help   Show this help
-:php    Show PHP-to-Rust examples
+:php    Show Rust equivalents for Laravel PHP Tinker expressions
 :reset  Reboot the application and clear variables
 :quit, quit, exit  Exit Tinker
 
@@ -53,7 +53,10 @@ Console command (captures output with Laravel's testing API)
   use laravel::testing::MakesConsoleRequests;
   async { println!("{}", tinker.app().command("list").await.output()); }.await;"#;
 
-const PHP_HELP: &str = r#"PHP                        Rust
+const PHP_HELP: &str = r#"Coming from php artisan tinker? Enter the Rust examples at this prompt.
+Use double quotes for Rust strings and .await for async queries.
+
+PHP                        Rust
 User::get()                User::all().await
 User::first()              User::query().first().await
 User::count()              User::query().count().await

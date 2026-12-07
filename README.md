@@ -80,7 +80,7 @@ Run `cargo tinker` from your application root or a subdirectory. To select a spe
 ```text
 $ cargo tinker
 Booting example-app…
-Laravel Tinker for example-app. Type :help for commands.
+Laravel Tinker for example-app. Type :help for commands or :php for PHP-to-Rust examples.
 tinker> tinker.app().config().app.name.clone()
 "Example App"
 tinker> User::query().count().await
@@ -96,7 +96,20 @@ tinker> :quit
 - `laravel` is the framework crate. Await model queries, `laravel::resolve::<Service>()`, and other async service calls directly at the prompt.
 - `tinker.app()` returns the booted application for inspection.
 
-The prompt supports multiline blocks and in-session history. Use `:help` for examples, `:php` for PHP-to-Rust translations, and `:reset` to recreate the app and clear variables. Use `quit`, `exit`, `:quit`, or Ctrl-D to leave. Restart Tinker after changing the application source.
+The prompt supports multiline blocks and in-session history. Use `:help` for examples and `:reset` to recreate the app and clear variables. Use `quit`, `exit`, `:quit`, or Ctrl-D to leave. Restart Tinker after changing the application source.
+
+### Coming from Laravel PHP
+
+If you normally run `php artisan tinker`, run `cargo tinker` in your Laravel Rust application and type `:php` at the `tinker>` prompt. It shows the Rust equivalents of common PHP Tinker expressions, including creating a user with a hashed password and testing job dispatch with a fake queue.
+
+| Laravel PHP Tinker | Laravel Rust Tinker |
+| --- | --- |
+| `User::get()` | `User::all().await` |
+| `User::first()` | `User::query().first().await` |
+| `User::count()` | `User::query().count().await` |
+| `User::get(['id', 'email'])` | `User::query().select(["id", "email"]).await` |
+
+Enter the Rust expressions at the prompt. Rust strings use double quotes, and asynchronous queries use `.await`.
 
 ### Models and services
 
