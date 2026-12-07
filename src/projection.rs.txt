@@ -1,0 +1,99 @@
+
+/// Turn a model query into a row query while keeping its connection and filters.
+pub trait SelectModelColumns {
+    fn select(self, columns: impl laravel::db::IntoSelections) -> Projection;
+}
+
+impl<M: laravel::model::Model> SelectModelColumns for laravel::db::Builder<M> {
+    fn select(self, columns: impl laravel::db::IntoSelections) -> Projection {
+        Projection(self.select_column(M::META.key).select(columns))
+    }
+}
+
+pub struct Projection(laravel::db::Builder);
+
+impl Projection {
+    pub fn into_builder(self) -> laravel::db::Builder {
+        self.0
+    }
+}
+
+impl std::ops::Deref for Projection {
+    type Target = laravel::db::Builder;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::future::IntoFuture for Projection {
+    type Output = laravel::Result<Vec<ProjectedRow>>;
+    type IntoFuture = std::pin::Pin<Box<dyn std::future::Future<Output = Self::Output> + Send>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.0.get::<ProjectedRow>())
+    }
+}
+
+pub struct ProjectedRow(pub serde_json::Value);
+
+impl std::fmt::Debug for ProjectedRow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl laravel::db::FromRow for ProjectedRow {
+    fn from_row(row: &laravel::db::AnyRow) -> laravel::Result<Self> {
+        let mut values = serde_json::Map::new();
+        for (index, column) in row.column_names().into_iter().enumerate() {
+            if values.contains_key(column) {
+                return Err(laravel::Error::msg(format!(
+                    "Column `{column}` appears more than once. Give the projected columns unique aliases."
+                )));
+            }
+            let value = column_json(row, index).ok_or_else(|| {
+                laravel::Error::msg(format!(
+                    "Column `{column}` cannot be displayed as JSON. Use .get::<Row>().await with a typed row."
+                ))
+            })?;
+            values.insert(column.to_owned(), value);
+        }
+        Ok(Self(serde_json::Value::Object(values)))
+    }
+}
+
+fn column_json(row: &laravel::db::AnyRow, index: usize) -> Option<serde_json::Value> {
+    macro_rules! read {
+        ($kind:ty) => {
+            if let Ok(value) = row.try_get::<Option<$kind>>(index) {
+                return Some(serde_json::json!(value));
+            }
+        };
+        (text $kind:ty) => {
+            if let Ok(value) = row.try_get::<Option<$kind>>(index) {
+                return Some(serde_json::json!(value.map(|value| value.to_string())));
+            }
+        };
+    }
+
+    // Keep SQL text as text, even when it happens to contain JSON or a numeric string.
+    read!(String);
+    read!(i64);
+    read!(u64);
+    read!(bool);
+    if let Ok(value) = row.try_get::<Option<f64>>(index) {
+        return Some(match value {
+            Some(value) if !value.is_finite() => serde_json::Value::String(value.to_string()),
+            value => serde_json::json!(value),
+        });
+    }
+    read!(serde_json::Value);
+    read!(text laravel::numeric::Decimal);
+    read!(text laravel::time::Timestamp);
+    read!(text laravel::time::civil::DateTime);
+    read!(text laravel::time::civil::Date);
+    read!(text laravel::time::civil::Time);
+    read!(Vec<u8>);
+    None
+}

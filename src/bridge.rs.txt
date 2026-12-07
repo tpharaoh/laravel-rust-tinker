@@ -1,0 +1,76 @@
+pub use application as app_crate;
+pub use application::models;
+pub use laravel;
+pub use laravel::*;
+
+pub struct Tinker {
+    boot: Result<Booted, String>,
+}
+
+struct Booted {
+    app: laravel::Application,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Tinker {
+    pub fn start(allow_production: bool) -> Self {
+        Self { boot: Self::try_start(allow_production) }
+    }
+
+    pub fn status(&self) -> Result<(), &str> {
+        self.boot.as_ref().map(|_| ()).map_err(String::as_str)
+    }
+
+    fn try_start(allow_production: bool) -> Result<Booted, String> {
+        if !allow_production {
+            let environment = laravel::config::Env::from_process()
+                .get::<String>("APP_ENV")
+                .unwrap_or_else(|| "production".to_owned());
+            check_environment(&environment)?;
+        }
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())?;
+        let app = {
+            let _runtime = runtime.enter();
+            application::configure()
+                .try_create()
+                .map_err(|error| error.to_string())?
+        };
+        if !allow_production {
+            check_environment(app.config().app.env.as_str())?;
+        }
+        runtime
+            .block_on(app.boot())
+            .map_err(|error| format!("{error:#}"))?;
+        Ok(Booted { app, runtime })
+    }
+
+    pub fn app(&self) -> &laravel::Application {
+        &self.booted().app
+    }
+
+    pub fn run<T>(&self, callback: impl AsyncFnOnce() -> T) -> T {
+        let boot = self.booted();
+        let run = || boot.runtime.block_on(boot.app.scope(callback));
+        if tokio::runtime::Handle::try_current().is_ok() {
+            tokio::task::block_in_place(run)
+        } else {
+            run()
+        }
+    }
+
+    fn booted(&self) -> &Booted {
+        self.boot.as_ref().expect("application is booted")
+    }
+}
+
+fn check_environment(environment: &str) -> Result<(), String> {
+    if environment.trim().eq_ignore_ascii_case("production") {
+        Err("the application is configured for production. Pass --allow-production to opt in".into())
+    } else {
+        Ok(())
+    }
+}

@@ -1,0 +1,183 @@
+mod build_dir;
+mod project;
+mod repl;
+
+use std::env;
+use std::fs;
+use std::io::{self, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use anyhow::{Context, Result, bail};
+use clap::Parser;
+
+use build_dir::BuildDir;
+use project::Project;
+use repl::{Repl, editor, interactive};
+
+/// Instructions for coding agents working with Laravel Tinker.
+pub const AGENT_SKILL: &str = include_str!("../.agents/skills/laravel-tinker/SKILL.md");
+
+#[derive(Parser)]
+#[command(name = "cargo tinker", version, about)]
+struct Options {
+    /// Path to a Laravel Rust application's Cargo.toml
+    #[arg(long, value_name = "FILE")]
+    manifest_path: Option<PathBuf>,
+
+    /// Evaluate Rust and exit. Repeat to run multiple cells in the same session.
+    #[arg(short = 'e', long, value_name = "RUST")]
+    eval: Vec<String>,
+
+    /// Use cached Cargo dependencies during evaluation
+    #[arg(long)]
+    offline: bool,
+
+    /// Activate application features
+    #[arg(long, value_delimiter = ',')]
+    features: Vec<String>,
+
+    /// Activate all application features
+    #[arg(long)]
+    all_features: bool,
+
+    /// Build without the application's default features
+    #[arg(long)]
+    no_default_features: bool,
+
+    /// Use a temporary build directory for this session
+    #[arg(long, conflicts_with = "clear_cache")]
+    no_cache: bool,
+
+    /// Clear cached builds for this application and exit
+    #[arg(long)]
+    clear_cache: bool,
+
+    /// Install the bundled coding-agent skill in the application and exit
+    #[arg(long, conflicts_with_all = ["eval", "clear_cache"])]
+    install_skill: bool,
+
+    /// Allow a Laravel application configured for production to boot
+    #[arg(long)]
+    allow_production: bool,
+
+    /// Print build locations and timings
+    #[arg(short, long)]
+    verbose: bool,
+}
+
+/// Run Tinker from a standalone binary or a Cargo example in a Laravel application.
+pub fn run() -> ExitCode {
+    evcxr::runtime_hook();
+
+    let mut args = env::args_os().collect::<Vec<_>>();
+    if args.get(1).is_some_and(|arg| arg == "tinker") {
+        args.remove(1);
+    }
+
+    match run_session(Options::parse_from(args)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_session(options: Options) -> Result<()> {
+    let start = Instant::now();
+    let project = Project::discover(options.manifest_path.as_deref(), options.offline)?;
+    if options.install_skill {
+        return install_agent_skill(project.root());
+    }
+    if options.clear_cache {
+        BuildDir::clear(&project)?;
+        println!("Cleared the Tinker build cache for {}.", project.name());
+        return Ok(());
+    }
+
+    let build = BuildDir::open(&project, options.no_cache, options.offline)?;
+    let dependency = project.write_bridge(
+        &build.path,
+        &options.features,
+        options.all_features,
+        options.no_default_features,
+    )?;
+    if options.verbose {
+        eprintln!(
+            "Application: {}\nBuild directory: {}\nToolchain: {}",
+            project.root().display(),
+            build.path.display(),
+            build.rustc.lines().next().unwrap_or("rustc")
+        );
+    }
+    let settings = repl::Settings {
+        app_root: project.root(),
+        build: &build,
+        dependency,
+        lockfile: project.lockfile(),
+        allow_production: options.allow_production,
+        verbose: options.verbose,
+    };
+
+    if options.eval.is_empty() && io::stdin().is_terminal() {
+        eprintln!("Booting {}…", project.name());
+        let mut editor = editor()?;
+        let mut repl = Repl::new(settings, Some(&mut editor))?;
+        if options.verbose {
+            eprintln!("Ready in {:.2}s", start.elapsed().as_secs_f64());
+        }
+        println!(
+            "Laravel Tinker for {}. Type :help for commands.",
+            project.name()
+        );
+        interactive(&mut repl, &mut editor)
+    } else {
+        let mut repl = Repl::new(settings, None)?;
+        if options.verbose {
+            eprintln!("Ready in {:.2}s", start.elapsed().as_secs_f64());
+        }
+        if options.eval.is_empty() {
+            let mut input = String::new();
+            io::stdin()
+                .read_to_string(&mut input)
+                .context("could not read Rust input")?;
+            repl.evaluate(&input)?;
+        } else {
+            for input in options.eval {
+                repl.evaluate(&input)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn install_agent_skill(root: &Path) -> Result<()> {
+    let directory = root.join(".agents/skills/laravel-tinker");
+    let destination = directory.join("SKILL.md");
+    fs::create_dir_all(&directory)
+        .with_context(|| format!("could not create {}", directory.display()))?;
+    let mut skill = tempfile::NamedTempFile::new_in(&directory)?;
+    skill.write_all(AGENT_SKILL.as_bytes())?;
+    match skill.persist_noclobber(&destination) {
+        Ok(_) => println!("Installed the Tinker skill at {}.", destination.display()),
+        Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
+            if fs::read(&destination)? != AGENT_SKILL.as_bytes() {
+                bail!(
+                    "a different skill already exists at {}",
+                    destination.display()
+                );
+            }
+            println!(
+                "The Tinker skill is already installed at {}.",
+                destination.display()
+            );
+        }
+        Err(error) => {
+            return Err(error.error)
+                .with_context(|| format!("could not write {}", destination.display()));
+        }
+    }
+    Ok(())
+}
