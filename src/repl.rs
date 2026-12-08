@@ -25,7 +25,7 @@ use crate::project::BRIDGE;
 // Laravel's procedural macros use absolute paths through the extern prelude.
 const PRELUDE: &str = r#"
 extern crate laravel_tinker_bridge as laravel;
-use laravel_tinker_bridge::{Tinker, app_crate, models};
+use laravel_tinker_bridge::{TINKER as tinker, app_crate, models};
 use laravel_tinker_bridge::SelectModelColumns;
 use models::*;
 "#;
@@ -195,14 +195,28 @@ impl<'a> Repl<'a> {
             );
         }
         eprintln!("Starting the Laravel evaluation session…");
+        // Emit the known status in Evcxr's text output format in one compile pass.
         let prelude = format!(
-            "{PRELUDE}\nlet tinker = Tinker::start({});\ntinker.status()",
+            r#"{PRELUDE}
+std::println!("EVCXR_BEGIN_CONTENT text/plain\n{{:?}}\nEVCXR_END_CONTENT", tinker.start({}));
+"#,
             settings.allow_production
         );
         let output = context
             .eval_with_state(&prelude, state)
             .map_err(evaluation_error)
             .context("could not compile or boot the Laravel application")?;
+        if settings.verbose
+            && let Some((execution, preparation)) = output.phases.split_last()
+        {
+            let preparation_time: std::time::Duration =
+                preparation.iter().map(|phase| phase.duration).sum();
+            eprintln!(
+                "Bootstrap analysis and compilation took {:.3}s\nLaravel loaded and booted in {:.3}s",
+                preparation_time.as_secs_f64(),
+                execution.duration.as_secs_f64()
+            );
+        }
         if output.get("text/plain") != Some("Ok(())") {
             bail!(
                 "Laravel application bootstrap failed: {}",

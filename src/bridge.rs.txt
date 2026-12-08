@@ -3,8 +3,13 @@ pub use application::models;
 pub use laravel;
 pub use laravel::*;
 
+// Evcxr loads the same bridge for every cell and starts a fresh process on reset.
+pub static TINKER: Tinker = Tinker {
+    boot: std::sync::OnceLock::new(),
+};
+
 pub struct Tinker {
-    boot: Result<Booted, String>,
+    boot: std::sync::OnceLock<Result<Booted, String>>,
 }
 
 struct Booted {
@@ -13,12 +18,11 @@ struct Booted {
 }
 
 impl Tinker {
-    pub fn start(allow_production: bool) -> Self {
-        Self { boot: Self::try_start(allow_production) }
-    }
-
-    pub fn status(&self) -> Result<(), &str> {
-        self.boot.as_ref().map(|_| ()).map_err(String::as_str)
+    pub fn start(&self, allow_production: bool) -> Result<(), &str> {
+        self.boot.get_or_init(|| Self::try_start(allow_production))
+            .as_ref()
+            .map(|_| ())
+            .map_err(String::as_str)
     }
 
     fn try_start(allow_production: bool) -> Result<Booted, String> {
@@ -63,7 +67,9 @@ impl Tinker {
     }
 
     fn booted(&self) -> &Booted {
-        self.boot.as_ref().expect("application is booted")
+        self.boot.get()
+            .and_then(|boot| boot.as_ref().ok())
+            .expect("application is booted")
     }
 }
 

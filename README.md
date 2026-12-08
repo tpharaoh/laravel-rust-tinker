@@ -228,6 +228,8 @@ The optimized CLI was benchmarked on Apple Silicon with Rust 1.100.1 against an 
 
 Seven repeated cells took 3.0–5.7 seconds each. Warm startup still spends time on Rust analysis and evaluator initialization. The cache occupied 3.3 GiB after testing. All 549 resolved registry packages matched the application's lockfile. The existing server build used a different Rust compiler fingerprint and supplied no Tinker build artifacts.
 
+On a follow-up run with the same fixture, keeping the booted application in the bridge and compiling the bootstrap cell once reduced warm startup from 37.7–38.1 s to 28.0–28.3 s. The first read-only model count took 8.4–9.1 s after startup. Cargo reused the application and dependency artifacts on both warm runs.
+
 ## Develop
 
 - [AI skill and command reference](.agents/skills/laravel-tinker/SKILL.md)
