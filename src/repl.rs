@@ -411,13 +411,13 @@ fn configure_runtime_library_path(runtime: &mut Command, build: &BuildDir) -> Re
     }
     let standard_library = std::str::from_utf8(&output.stdout)?.trim_end();
     let artifacts = build.path.join("eval/target").join(host).join("debug");
+    let dependencies = artifacts.join("deps");
+    // The Linux loader caches missing search directories before Cargo creates them.
+    fs::create_dir_all(&dependencies)
+        .context("could not create the evaluator library directory")?;
     // Cargo sets rpaths from its intermediate output directories. Evcxr loads the
     // copied cells from the final artifact directory, where those paths can be wrong.
-    let mut paths = vec![
-        PathBuf::from(standard_library),
-        artifacts.join("deps"),
-        artifacts,
-    ];
+    let mut paths = vec![PathBuf::from(standard_library), dependencies, artifacts];
     if let Some(inherited) = env::var_os(variable) {
         paths.extend(env::split_paths(&inherited));
     }
