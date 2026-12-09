@@ -115,7 +115,7 @@ fn run_session(options: Options) -> Result<()> {
     }
 
     let build = BuildDir::open(&project, options.no_cache, options.offline)?;
-    let dependency = project.write_bridge(
+    let bridge = project.write_bridge(
         &build.path,
         &options.features,
         options.all_features,
@@ -132,7 +132,7 @@ fn run_session(options: Options) -> Result<()> {
     let settings = repl::Settings {
         app_root: project.root(),
         build: &build,
-        dependency,
+        bridge,
         lockfile: project.lockfile(),
         allow_production: options.allow_production,
         verbose: options.verbose,

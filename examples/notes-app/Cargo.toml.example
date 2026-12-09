@@ -9,4 +9,4 @@ publish = false
 name = "app"
 
 [dependencies]
-laravel-rust = { version = "=0.2.0", default-features = false, features = ["database-sqlite"] }
+laravel-rust = { version = "=0.3.0", default-features = false, features = ["database-sqlite"] }

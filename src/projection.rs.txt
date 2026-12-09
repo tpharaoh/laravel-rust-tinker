@@ -44,7 +44,7 @@ impl std::fmt::Debug for ProjectedRow {
 }
 
 impl laravel::db::FromRow for ProjectedRow {
-    fn from_row(row: &laravel::db::AnyRow) -> laravel::Result<Self> {
+    fn from_row(row: &DatabaseRow) -> laravel::Result<Self> {
         let mut values = serde_json::Map::new();
         for (index, column) in row.column_names().into_iter().enumerate() {
             if values.contains_key(column) {
@@ -63,7 +63,7 @@ impl laravel::db::FromRow for ProjectedRow {
     }
 }
 
-fn column_json(row: &laravel::db::AnyRow, index: usize) -> Option<serde_json::Value> {
+fn column_json(row: &DatabaseRow, index: usize) -> Option<serde_json::Value> {
     macro_rules! read {
         ($kind:ty) => {
             if let Ok(value) = row.try_get::<Option<$kind>>(index) {

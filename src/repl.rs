@@ -20,7 +20,7 @@ use rustyline::validate::{ValidationContext, ValidationResult, Validator};
 use rustyline::{Editor, ExternalPrinter, Helper};
 
 use crate::build_dir::BuildDir;
-use crate::project::BRIDGE;
+use crate::project::{BRIDGE, Bridge};
 
 // Laravel's procedural macros use absolute paths through the extern prelude.
 const PRELUDE: &str = r#"
@@ -96,7 +96,7 @@ RecordVisit::dispatch(1)
 pub struct Settings<'a> {
     pub app_root: &'a Path,
     pub build: &'a BuildDir,
-    pub dependency: String,
+    pub bridge: Bridge,
     pub lockfile: PathBuf,
     pub allow_production: bool,
     pub verbose: bool,
@@ -186,8 +186,13 @@ impl<'a> Repl<'a> {
         let resolve_start = Instant::now();
         eprintln!("Resolving Laravel application dependencies…");
         state
-            .add_dep(BRIDGE, &settings.dependency)
+            .add_dep(BRIDGE, &settings.bridge.dependency()?)
             .context("could not resolve Laravel application dependencies")?;
+        // Evcxr runs Cargo metadata when adding the dependency, which writes the resolved lockfile.
+        settings
+            .bridge
+            .write_source(&settings.build.evaluation_lockfile())
+            .context("could not write the Tinker bridge")?;
         if settings.verbose {
             eprintln!(
                 "Dependencies resolved in {:.3}s",

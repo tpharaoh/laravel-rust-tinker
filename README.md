@@ -202,7 +202,7 @@ Tinker uses the official Laravel Rust skeleton's library interface. The applicat
 
 Tinker invokes the application's `configure().try_create()` and `Application::boot()`, then runs async cells through `Application::scope()`. Laravel reads configuration from the application's working directory, including `.env`. Tinker uses the app's configured database, cache, and other services. An application configured for production requires `--allow-production`. Use a local test configuration and read-only database credentials when inspecting data. [Laravel Rust framework](https://github.com/laravel/rust-framework) · [Evcxr evaluation API](https://docs.rs/evcxr)
 
-Tinker is tested with Laravel Rust 0.2.0. It uses the application's default features unless you pass `--features feature1,feature2`, `--all-features`, or `--no-default-features`. Cargo resolves the application as a path dependency, including inherited workspace dependencies and local path dependencies. Tinker seeds the evaluator's lockfile from the application's workspace lockfile and loads project Cargo config and workspace patches. Cargo can resolve extra packages for the evaluator and requested features.
+Tinker supports Laravel Rust 0.2.0 and 0.3.0. It uses the application's default features unless you pass `--features feature1,feature2`, `--all-features`, or `--no-default-features`. Cargo resolves the application as a path dependency, including inherited workspace dependencies and local path dependencies. Tinker seeds the evaluator's lockfile from the application's workspace lockfile and loads project Cargo config and workspace patches. Cargo can resolve extra packages for the evaluator and requested features.
 
 ## Compilation cache
 

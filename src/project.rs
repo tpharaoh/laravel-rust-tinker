@@ -49,6 +49,11 @@ pub struct Project {
     workspace: PathBuf,
 }
 
+pub struct Bridge {
+    path: PathBuf,
+    database: bool,
+}
+
 impl Project {
     pub fn discover(manifest: Option<&Path>, offline: bool) -> Result<Self> {
         let cwd = env::current_dir()?;
@@ -157,7 +162,7 @@ impl Project {
         features: &[String],
         all_features: bool,
         no_default_features: bool,
-    ) -> Result<String> {
+    ) -> Result<Bridge> {
         let framework = self
             .package
             .framework()
@@ -222,21 +227,17 @@ impl Project {
         fs::create_dir_all(bridge.join("src"))?;
         // Share Tokio and Laravel's runtime state across the compiled cells.
         let manifest = format!(
-            "[package]\nname = \"{BRIDGE}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\ncrate-type = [\"dylib\"]\n\n[workspace]\n\n{}",
+            "[package]\nname = \"{BRIDGE}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\npath = \"src/lib.rs\"\ncrate-type = [\"dylib\"]\n\n[workspace]\n\n{}",
             toml::to_string(&Table::from_iter([(
                 "dependencies".into(),
                 Value::Table(dependencies)
             )]))?,
         );
         write_if_changed(&bridge.join("Cargo.toml"), &manifest)?;
-        let mut source = include_str!("bridge.rs.txt").to_owned();
-        if database {
-            source.push_str(include_str!("projection.rs.txt"));
-        } else {
-            source.push_str("\npub trait SelectModelColumns {}\n");
-        }
-        write_if_changed(&bridge.join("src/lib.rs"), &source)?;
-        Ok(format!("{{ path = {} }}", path_value(&bridge)?))
+        Ok(Bridge {
+            path: bridge,
+            database,
+        })
     }
 
     pub fn lockfile(&self) -> PathBuf {
@@ -303,6 +304,68 @@ impl Project {
     }
 }
 
+impl Bridge {
+    pub fn dependency(&self) -> Result<String> {
+        Ok(format!("{{ path = {} }}", path_value(&self.path)?))
+    }
+
+    pub fn write_source(&self, lockfile: &Path) -> Result<()> {
+        let mut source = include_str!("bridge.rs.txt").to_owned();
+        if self.database {
+            // Laravel Rust 0.3 renamed the type used by FromRow.
+            let version = framework_version(&fs::read_to_string(lockfile)?)?;
+            let row = if version.starts_with("0.1.") || version.starts_with("0.2.") {
+                "AnyRow"
+            } else {
+                "Row"
+            };
+            source.push_str(&format!("\nuse laravel::db::{row} as DatabaseRow;\n"));
+            source.push_str(include_str!("projection.rs.txt"));
+        } else {
+            source.push_str("\npub trait SelectModelColumns {}\n");
+        }
+        write_if_changed(&self.path.join("src/lib.rs"), &source)
+    }
+}
+
+fn framework_version(lockfile: &str) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Lockfile {
+        package: Vec<LockedPackage>,
+    }
+
+    #[derive(Deserialize)]
+    struct LockedPackage {
+        name: String,
+        version: String,
+        #[serde(default)]
+        dependencies: Vec<String>,
+    }
+
+    let lockfile: Lockfile =
+        toml::from_str(lockfile).context("could not read the evaluator lockfile")?;
+    let bridge = lockfile
+        .package
+        .iter()
+        .find(|package| package.name == BRIDGE)
+        .context("Tinker bridge is missing from the evaluator lockfile")?;
+    let dependency = bridge
+        .dependencies
+        .iter()
+        .find(|dependency| dependency.split_whitespace().next() == Some(FRAMEWORK))
+        .context("Tinker bridge has no resolved Laravel Rust dependency")?;
+    // Cargo includes the version in the dependency entry when several versions share the name.
+    let version = dependency.split_whitespace().nth(1);
+    lockfile
+        .package
+        .iter()
+        .find(|package| {
+            package.name == FRAMEWORK && version.is_none_or(|version| package.version == version)
+        })
+        .map(|package| package.version.clone())
+        .context("Laravel Rust is missing from the evaluator lockfile")
+}
+
 impl Package {
     fn framework(&self) -> Option<&Dependency> {
         self.dependencies
@@ -354,4 +417,28 @@ fn path_value(path: &Path) -> Result<Value> {
         .to_str()
         .with_context(|| format!("Cargo path is not valid UTF-8: {}", path.display()))?;
     Ok(Value::String(path.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::framework_version;
+
+    #[test]
+    fn uses_the_bridges_framework_version_when_the_lockfile_contains_multiple_versions() {
+        let lockfile = r#"
+            [[package]]
+            name = "laravel-rust"
+            version = "0.2.0"
+
+            [[package]]
+            name = "laravel-rust"
+            version = "0.3.0"
+
+            [[package]]
+            name = "laravel_tinker_bridge"
+            version = "0.0.0"
+            dependencies = ["laravel-rust 0.3.0"]
+        "#;
+        assert_eq!(framework_version(lockfile).unwrap(), "0.3.0");
+    }
 }
