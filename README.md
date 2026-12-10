@@ -2,6 +2,8 @@
 
 Laravel Tinker is a native Rust REPL for applications built with Laravel Rust. Run Rust expressions against your application's public models, configuration, and services using Evcxr.
 
+Rivervo's Laravel Tinker is currently the more complete general-purpose console for Laravel Rust. It integrates with Artisan and offers a Rhai shell for quick database and cache work, plus an optional native Rust mode. This project continues to focus on the standalone `cargo tinker` workflow for native Rust development. [Rivervo's repository](https://github.com/rivervo/laravel-tinker) · [Rivervo's crates.io package](https://crates.io/crates/laravel-tinker)
+
 ## Install
 
 Install Rust 1.99 or later, the `rust-src` component, and a native linker. Use the same toolchain that builds your application. This project targets Linux and macOS.
@@ -11,7 +13,7 @@ rustup component add rust-src
 cargo install --path . --locked
 ```
 
-Once the package is published, install it with `cargo install laravel-tinker --locked`. The installed binary is `cargo-tinker`, which Cargo discovers as `cargo tinker`.
+The installed binary is `cargo-tinker`, which Cargo discovers as `cargo tinker`.
 
 ### Develop without installing globally
 
