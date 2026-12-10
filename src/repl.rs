@@ -32,6 +32,7 @@ use models::*;
 
 const HELP: &str = r#":help   Show this help
 :php    Show Rust equivalents for Laravel PHP Tinker expressions
+:vars   List variables and their Rust types
 :reset  Reboot the application and clear variables
 :quit, quit, exit  Exit Tinker
 
@@ -250,6 +251,18 @@ std::println!("EVCXR_BEGIN_CONTENT text/plain\n{{:?}}\nEVCXR_END_CONTENT", tinke
     pub fn evaluate(&mut self, input: &str) -> Result<()> {
         print_result(self.eval(input).map_err(evaluation_error)?);
         Ok(())
+    }
+
+    fn print_variables(&self) {
+        let context = self.context.as_ref().expect("active Evcxr context");
+        let mut variables: Vec<_> = context.variables_and_types().collect();
+        variables.sort_unstable();
+        if variables.is_empty() {
+            println!("No variables in this session.");
+        }
+        for (name, rust_type) in variables {
+            println!("{name}: {rust_type}");
+        }
     }
 
     fn reset(&mut self) -> Result<()> {
@@ -542,6 +555,7 @@ pub fn interactive(repl: &mut Repl<'_>, editor: &mut LineEditor) -> Result<()> {
                     "quit" | "exit" | ":q" | ":quit" | ":exit" => return Ok(()),
                     ":help" => println!("{HELP}"),
                     ":php" => println!("{PHP_HELP}"),
+                    ":vars" => repl.print_variables(),
                     ":reset" => {
                         repl.reset()?;
                         println!("Application rebooted.");

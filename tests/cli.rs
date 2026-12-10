@@ -72,21 +72,31 @@ fn discovers_the_app_and_evaluates_rust_against_its_models_and_services() {
     assert!(!app.join("target").exists());
     assert!(!app.join(".agents").exists());
 
+    fs::write(nested.join("setup.rs"), "let offset = 1;\n").unwrap();
+    fs::write(nested.join("inspect.rs"), "offset + 1\n").unwrap();
+    fs::write(
+        nested.join("invalid query.rs"),
+        "Note::query().select(['id', 'title']).await",
+    )
+    .unwrap();
     let warm = Command::new(BIN)
         .current_dir(&nested)
         .env("CARGO_TINKER_CACHE_DIR", &cache)
         .args([
             "--offline",
-            "--eval",
-            "1 + 1",
-            "--eval",
-            "Note::query().select(['id', 'title']).await",
+            "--file",
+            "setup.rs",
+            "-f",
+            "inspect.rs",
+            "--file",
+            "invalid query.rs",
         ])
         .output()
         .unwrap();
     assert_eq!(warm.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&warm.stdout).trim(), "2");
     let stderr = String::from_utf8_lossy(&warm.stderr);
+    assert!(stderr.contains("could not evaluate Rust file invalid query.rs"));
     assert!(
         stderr.contains("Invalid Rust in an await expression"),
         "{stderr}"

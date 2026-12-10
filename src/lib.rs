@@ -35,6 +35,10 @@ struct Options {
     #[arg(short = 'e', long, value_name = "RUST")]
     eval: Vec<String>,
 
+    /// Evaluate a Rust file and exit. Repeat to run multiple files in the same session.
+    #[arg(short = 'f', long = "file", value_name = "FILE", conflicts_with_all = ["eval", "clear_cache", "install_skill"])]
+    files: Vec<PathBuf>,
+
     /// Use cached Cargo dependencies during evaluation
     #[arg(long)]
     offline: bool,
@@ -106,7 +110,16 @@ fn run_session(options: Options) -> Result<()> {
         return Ok(());
     }
 
-    let is_interactive = options.eval.is_empty() && io::stdin().is_terminal();
+    let files = options
+        .files
+        .iter()
+        .map(|path| {
+            let input = fs::read_to_string(path)
+                .with_context(|| format!("could not read Rust file {}", path.display()))?;
+            Ok((path, input))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let is_interactive = files.is_empty() && options.eval.is_empty() && io::stdin().is_terminal();
     if is_interactive
         && !options.no_install_skill
         && let Err(error) = install_agent_skill(project.root(), true)
@@ -155,7 +168,12 @@ fn run_session(options: Options) -> Result<()> {
         if options.verbose {
             eprintln!("Ready in {:.2}s", start.elapsed().as_secs_f64());
         }
-        if options.eval.is_empty() {
+        if !files.is_empty() {
+            for (path, input) in files {
+                repl.evaluate(&input)
+                    .with_context(|| format!("could not evaluate Rust file {}", path.display()))?;
+            }
+        } else if options.eval.is_empty() {
             let mut input = String::new();
             io::stdin()
                 .read_to_string(&mut input)

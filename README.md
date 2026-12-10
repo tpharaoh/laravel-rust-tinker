@@ -98,7 +98,7 @@ tinker> :quit
 - `laravel` is the framework crate. Await model queries, `laravel::resolve::<Service>()`, and other async service calls directly at the prompt.
 - `tinker.app()` returns the booted application for inspection.
 
-The prompt supports multiline blocks and in-session history. Use `:help` for examples and `:reset` to recreate the app and clear variables. Use `quit`, `exit`, `:quit`, or Ctrl-D to leave. Restart Tinker after changing the application source.
+The prompt supports multiline blocks and in-session history. Use `:help` for examples, `:vars` to list live bindings and their Rust types, and `:reset` to recreate the app and clear variables. Use `quit`, `exit`, `:quit`, or Ctrl-D to leave. Restart Tinker after changing the application source.
 
 ### Coming from Laravel PHP
 
@@ -191,9 +191,10 @@ In a separate local session with the fake removed, `.dispatch().await` uses the 
 
 ### Scripts
 
-Run multiple cells in a single non-interactive session by repeating `--eval`. Piped input runs as one cell. Add `--offline` to use dependencies already cached by Cargo.
+Run Rust files with `--file`. Each file runs as one cell, and repeated `--file` arguments share the same application and bindings. Resolve relative paths from the directory where you run Tinker. Use `--eval` for inline cells or pipe input to run it as one cell. Add `--offline` to use dependencies already cached by Cargo.
 
 ```sh
+cargo tinker --file scripts/setup.rs --file scripts/inspect.rs
 cargo tinker --eval 'let count = User::query().count().await.unwrap();' --eval 'count'
 printf '%s\n' 'tinker.app().config().app.name.clone()' | cargo tinker
 ```
